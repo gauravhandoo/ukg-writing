@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>UKG Writing Practice</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#fff8e7;color:#243}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#ffd166}
+main{max-width:760px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 8px #0002;margin-bottom:14px}
+input,button{font-size:18px;padding:10px 14px;border-radius:10px;border:2px solid #cbb;margin:4px 0}
+button{background:#06d6a0;border:0;color:#012;font-weight:700;cursor:pointer}button.alt{background:#eee}button.warn{background:#ef476f;color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.glyphs button{width:56px;height:56px;font-size:26px;position:relative}.glyphs button.sel{outline:4px solid #118ab2}
+.glyphs small{position:absolute;bottom:0;right:2px;font-size:11px}
+canvas{width:100%;max-width:520px;aspect-ratio:1;background:#fff;border:3px solid #118ab2;border-radius:16px;touch-action:none;display:block;margin:auto}
+.stars{font-size:36px;text-align:center}.err{color:#c1121f}.hide{display:none}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}
+</style></head><body>
+<header><b>✏️ UKG Writing Practice</b><span id="who"></span></header>
+<main>
+<section id="auth" class="card hide">
+ <h2>Parent / teacher account</h2>
+ <p>Prototype: accounts are stored only in this browser. No server, no cloud.</p>
+ <input id="u" placeholder="Name or email" autocomplete="username"><br>
+ <input id="pin" type="password" inputmode="numeric" placeholder="PIN (4+ digits)" autocomplete="current-password"><br>
+ <div class="row"><button id="login">Log in</button><button id="signup" class="alt">Create account</button></div>
+ <div id="autherr" class="err"></div>
+</section>
+<section id="profiles" class="card hide">
+ <h2>Who is writing?</h2><div id="plist" class="row"></div>
+ <h3>Add a child</h3><div class="row"><input id="cname" placeholder="Child's first name"><button id="addchild">Add</button></div>
+ <div class="row"><button id="toprog" class="alt">Progress report</button><button id="logout" class="warn">Log out</button></div>
+</section>
+<section id="practice" class="hide">
+ <div class="card"><div class="row"><b id="kid"></b><button id="switch" class="alt">Switch child</button></div>
+ <div id="glyphs" class="glyphs row"></div></div>
+ <div class="card"><canvas id="cv"></canvas>
+  <div class="row" style="justify-content:center"><button id="check">Check ✓</button><button id="undo" class="alt">Undo</button><button id="clear" class="alt">Clear</button></div>
+  <div id="stars" class="stars"></div><div id="fb" style="text-align:center"></div>
+  <div id="inp" style="text-align:center;font-size:12px;color:#777"></div></div>
+</section>
+<section id="progress" class="card hide"><h2>Progress</h2><div id="ptable"></div><button id="back" class="alt">Back</button></section>
+</main>
+<script src="engine.js"></script>
+<script>
+const $=id=>document.getElementById(id), KEY='ukg.v1';
+let db=JSON.parse(localStorage.getItem(KEY)||'{"parents":[]}'), me=null, kid=null, glyph='A', strokes=[], cur=null, penSeen=0;
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const show=id=>{['auth','profiles','practice','progress'].forEach(s=>$(s).classList.toggle('hide',s!==id));
+  $('who').textContent=me?me.name+(kid?' · '+kid.name:''):'';};
+async function hash(pin,salt){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+pin));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+const validPin=p=>/^\d{4,}$/.test(p);
+$('signup').onclick=async()=>{const n=$('u').value.trim(),p=$('pin').value;
+ if(!n||!validPin(p))return $('autherr').textContent='Enter a name and a PIN of 4 or more digits.';
+ if(db.parents.some(x=>x.name.toLowerCase()===n.toLowerCase()))return $('autherr').textContent='That account already exists.';
+ const salt=crypto.getRandomValues(new Uint32Array(4)).join('-');
+ me={name:n,salt,hash:await hash(p,salt),kids:[]};db.parents.push(me);save();$('autherr').textContent='';listKids();};
+$('login').onclick=async()=>{const n=$('u').value.trim().toLowerCase(),p=$('pin').value;
+ const a=db.parents.find(x=>x.name.toLowerCase()===n);
+ if(!a||await hash(p,a.salt)!==a.hash)return $('autherr').textContent='Wrong name or PIN.';
+ me=a;$('autherr').textContent='';listKids();};
+$('logout').onclick=()=>{me=kid=null;$('pin').value='';show('auth');};
+function listKids(){show('profiles');$('plist').innerHTML='';
+ me.kids.forEach(k=>{const b=document.createElement('button');b.textContent='🧒 '+k.name;b.onclick=()=>{kid=k;openPractice();};$('plist').appendChild(b);});}
+$('addchild').onclick=()=>{const n=$('cname').value.trim();if(!n)return;me.kids.push({name:n,progress:{}});$('cname').value='';save();listKids();};
+$('switch').onclick=()=>{kid=null;listKids();};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('toprog').onclick=()=>{const keys=Object.keys(UKGEngine.GLYPHS);
+ let h='<table><tr><th>Child</th>'+keys.map(k=>'<th>'+k+'</th>').join('')+'</tr>';
+ me.kids.forEach(k=>{h+='<tr><td>'+esc(k.name)+'</td>'+keys.map(g=>'<td>'+('★'.repeat((k.progress[g]||{}).best||0)||'–')+'</td>').join('')+'</tr>';});
+ $('ptable').innerHTML=h+'</table>';show('progress');};
+$('back').onclick=listKids;
+const cv=$('cv'),ctx=cv.getContext('2d');let S=500;
+function fit(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;S=r.width;cv.width=cv.height=Math.round(S*d);ctx.setTransform(d,0,0,d,0,0);draw();}
+window.addEventListener('resize',()=>{if(!$('practice').classList.contains('hide'))fit();});
+function openPractice(){show('practice');$('kid').textContent='Writing: '+kid.name;buildPicker();fit();reset();}
+function buildPicker(){$('glyphs').innerHTML='';Object.keys(UKGEngine.GLYPHS).forEach(g=>{const b=document.createElement('button');
+ b.className=g===glyph?'sel':'alt';b.textContent=g;const best=(kid.progress[g]||{}).best||0;
+ if(best){const s=document.createElement('small');s.textContent='★'+best;b.appendChild(s);}
+ b.onclick=()=>{glyph=g;buildPicker();reset();};$('glyphs').appendChild(b);});}
+function reset(){strokes=[];cur=null;$('stars').textContent='';$('fb').textContent='';draw();}
+const px=v=>v*S/100;
+function draw(){ctx.clearRect(0,0,S,S);const t=UKGEngine.GLYPHS[glyph];
+ ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#cfd8dc';ctx.setLineDash([px(1.5),px(3)]);ctx.lineWidth=px(5);
+ t.forEach(s=>{ctx.beginPath();s.forEach((p,i)=>i?ctx.lineTo(px(p[0]),px(p[1])):ctx.moveTo(px(p[0]),px(p[1])));ctx.stroke();});
+ ctx.setLineDash([]);
+ t.forEach((s,i)=>{ctx.fillStyle='#06d6a0';ctx.beginPath();ctx.arc(px(s[0][0]),px(s[0][1]),px(3.2),0,7);ctx.fill();
+  ctx.fillStyle='#012';ctx.font=px(4)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+1,px(s[0][0]),px(s[0][1]));});
+ ctx.strokeStyle='#073b4c';
+ strokes.concat(cur?[cur]:[]).forEach(s=>{for(let i=1;i<s.length;i++){ctx.lineWidth=px(2+4*s[i][2]);ctx.beginPath();ctx.moveTo(px(s[i-1][0]),px(s[i-1][1]));ctx.lineTo(px(s[i][0]),px(s[i][1]));ctx.stroke();}});}
+function pt(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100,e.pressure>0?e.pressure:0.5];}
+function allowed(e){if(e.pointerType==='pen'){penSeen=performance.now();return true;}
+ if(e.pointerType==='touch'&&performance.now()-penSeen<2500)return false;return true;}
+cv.addEventListener('pointerdown',e=>{if(!allowed(e))return;cv.setPointerCapture(e.pointerId);cur=[pt(e)];$('inp').textContent='Input: '+e.pointerType;e.preventDefault();});
+cv.addEventListener('pointermove',e=>{if(!cur||e.buttons===0)return;if(!allowed(e))return;
+ const list=e.getCoalescedEvents?e.getCoalescedEvents():[e];(list.length?list:[e]).forEach(c=>cur.push(pt(c)));draw();});
+cv.addEventListener('pointerup',()=>{if(!cur)return;if(cur.length>1)strokes.push(cur);cur=null;draw();});
+cv.addEventListener('pointercancel',()=>{cur=null;draw();});
+$('undo').onclick=()=>{strokes.pop();draw();};$('clear').onclick=reset;
+$('check').onclick=()=>{const r=UKGEngine.score(glyph,strokes.map(s=>s.map(p=>[p[0],p[1]])));
+ $('stars').textContent=r.stars?'⭐'.repeat(r.stars):'🙂 Try again';$('fb').textContent=r.feedback.join(' ');
+ const p=kid.progress[glyph]||(kid.progress[glyph]={best:0,attempts:0});p.attempts++;p.best=Math.max(p.best,r.stars);p.last=Date.now();save();buildPicker();};
+show('auth');
+</script></body></html>
