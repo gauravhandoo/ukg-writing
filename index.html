@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="theme-color" content="#ffd166">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>UKG Writing Practice</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#fff8e7;color:#243}
@@ -100,5 +103,6 @@ $('undo').onclick=()=>{strokes.pop();draw();};$('clear').onclick=reset;
 $('check').onclick=()=>{const r=UKGEngine.score(glyph,strokes.map(s=>s.map(p=>[p[0],p[1]])));
  $('stars').textContent=r.stars?'⭐'.repeat(r.stars):'🙂 Try again';$('fb').textContent=r.feedback.join(' ');
  const p=kid.progress[glyph]||(kid.progress[glyph]={best:0,attempts:0});p.attempts++;p.best=Math.max(p.best,r.stars);p.last=Date.now();save();buildPicker();};
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 show('auth');
 </script></body></html>
